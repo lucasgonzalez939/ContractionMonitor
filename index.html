@@ -1,0 +1,1078 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title data-i18n="appTitle">Monitor de Contracciones</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js for data visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script> 
+    <style>
+        /* Custom styles for mobile-friendly, engaging design */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117; /* Dark background */
+            color: #e5e7eb;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .timer-display {
+            font-size: 3rem;
+            font-weight: 700;
+            letter-spacing: -0.05em;
+        }
+        .main-button {
+            transition: all 0.2s ease-in-out;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.3), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .start-color {
+            background-color: #ef4444; /* Red for contraction */
+        }
+        .stop-color {
+            background-color: #10b981; /* Green for interval */
+        }
+        /* Custom scrollbar for the list */
+        .list-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .list-container::-webkit-scrollbar-thumb {
+            background: #2d3748;
+            border-radius: 10px;
+        }
+        .list-container::-webkit-scrollbar-track {
+            background: #1f2937;
+        }
+        .intensity-star {
+            cursor: pointer;
+            transition: color 0.1s;
+        }
+        /* Header and Burger Menu Positioning (Fixed to top) */
+        .header-bar {
+            position: fixed; /* Fixed to keep it on top */
+            top: 0;
+            width: 100%;
+            max-width: 448px; /* Max-w-md width */
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            justify-content: space-between; /* Space out title and menu */
+            align-items: center;
+            z-index: 40;
+            padding: 1rem;
+            background-color: #0d1117; /* Match body background */
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+    </style>
+</head>
+<body class="p-4">
+
+    <!-- Header Bar with Title and Burger Menu (Fixed) -->
+    <div class="header-bar">
+        <h1 class="text-2xl font-extrabold text-indigo-400" data-i18n="mainTitle">
+            Monitor de Contracciones
+        </h1>
+        <button id="burgerMenu" onclick="showModal('menuModal')" 
+                class="p-2 bg-gray-700 hover:bg-gray-600 rounded-full transition duration-150 shadow-lg">
+            <!-- Burger Icon SVG -->
+            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+            </svg>
+        </button>
+    </div>
+
+    <!-- Main Application Container (Pushed down by mt-16 to avoid fixed header overlap) -->
+    <div class="w-full max-w-md mx-auto pt-4 mt-16">
+        
+        <!-- Timer Display Area -->
+        <div id="timerArea" class="bg-gray-800 p-6 rounded-2xl shadow-2xl mb-6 text-center">
+            <p id="currentStatus" class="text-lg font-medium text-gray-400 mb-2" data-i18n="statusInterval">
+                Intervalo Activo (Descanso)
+            </p>
+            <div id="displayTimer" class="timer-display text-red-400">
+                00:00:00
+            </div>
+            <p id="lastContractionInfo" class="text-sm text-gray-500 mt-2 min-h-[1.5rem]">
+                <!-- Dynamic info about the last entry goes here -->
+            </p>
+        </div>
+
+        <!-- Main Toggle Button -->
+        <button id="toggleButton" onclick="toggleContraction()"
+                class="main-button w-full h-24 start-color text-white font-bold py-4 px-6 rounded-full text-2xl uppercase">
+            <span data-i18n="startContraction">Iniciar Contracción</span>
+        </button>
+
+        <!-- --- MAIN CONTENT AREA: List View --- -->
+        <div id="listView" class="w-full">
+            <h2 class="text-xl font-semibold mt-8 mb-4 text-gray-300 border-b border-gray-700 pb-2" data-i18n="historyTitle">
+                Historial
+            </h2>
+            <div id="contractionsList" class="list-container max-h-96 overflow-y-auto space-y-3 p-2">
+                <!-- Contraction entries will be rendered here -->
+                <p id="emptyMessage" class="text-center text-gray-500 py-6" data-i18n="noRecords">Aún no hay contracciones registradas.</p>
+            </div>
+        </div>
+
+        <!-- --- MAIN CONTENT AREA: Chart View --- -->
+        <div id="chartView" class="w-full hidden mt-8">
+            <h2 class="text-xl font-semibold mb-4 text-gray-300 border-b border-gray-700 pb-2" data-i18n="chartTitle">
+                Análisis Gráfico
+            </h2>
+            <div class="bg-gray-800 p-4 rounded-xl shadow-lg">
+                <canvas id="contractionChart"></canvas>
+            </div>
+            <button id="downloadChartButton" onclick="downloadChart()" class="w-full mt-4 px-4 py-3 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition duration-150 shadow-md">
+                <span data-i18n="downloadChart">Descargar Gráfico (PNG)</span>
+            </button>
+        </div>
+
+    </div>
+
+    <!-- 1. Menu Modal (Burger Menu Content) -->
+    <div id="menuModal" class="fixed inset-0 bg-black bg-opacity-75 hidden z-50 items-center justify-center p-4" aria-modal="true" role="dialog">
+        <div class="bg-gray-800 p-6 rounded-xl shadow-2xl max-w-sm w-full border border-indigo-600">
+            <div class="flex justify-between items-center mb-6 border-b border-gray-700 pb-3">
+                <h3 class="text-2xl font-bold text-white" data-i18n="menuSettings">Ajustes</h3>
+                <button onclick="hideModal('menuModal')" class="p-2 text-gray-400 hover:text-white rounded-full">
+                    <!-- Close Icon (X) -->
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+                    </svg>
+                </button>
+            </div>
+            
+            <div class="space-y-4">
+                <!-- Data Visualization Toggle -->
+                <button id="viewToggleButton" onclick="toggleView(); hideModal('menuModal');"
+                        class="w-full px-4 py-3 text-white font-medium rounded-lg transition duration-150 bg-green-600 hover:bg-green-700">
+                    <span data-i18n="chartView">Ver Gráfico</span>
+                </button>
+
+                <!-- Session Toggle -->
+                <button id="sessionButton" onclick="toggleSession(); hideModal('menuModal');"
+                        class="w-full px-4 py-3 text-white font-medium rounded-lg transition duration-150 bg-indigo-600 hover:bg-indigo-700">
+                    <span data-i18n="startSession">Iniciar Sesión</span>
+                </button>
+                
+                <!-- Data Export -->
+                <button onclick="exportData(); hideModal('menuModal');"
+                        class="w-full px-4 py-3 bg-gray-600 text-white font-medium rounded-lg hover:bg-gray-700 transition duration-150">
+                    <span data-i18n="exportData">Exportar JSON</span>
+                </button>
+
+                <!-- Language Toggle -->
+                <button id="languageButton" onclick="setLanguage(currentLanguage === 'en' ? 'es' : 'en');"
+                        class="w-full px-4 py-3 bg-gray-600 text-white font-medium rounded-lg hover:bg-gray-700 transition duration-150">
+                    <span data-i18n="langSwitch">English</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Intensity Modal Structure (Hidden by default) -->
+    <div id="intensityModal" class="fixed inset-0 bg-black bg-opacity-75 hidden z-50 items-center justify-center p-4" aria-modal="true" role="dialog">
+        <div class="bg-gray-800 p-6 rounded-xl shadow-2xl max-w-sm w-full border border-indigo-600">
+            <h3 id="intensityModalTitle" class="text-xl font-bold text-white mb-4" data-i18n="rateIntensityTitle">Calificar Intensidad de la Contracción</h3>
+            <p class="text-gray-300 mb-6" data-i18n="rateIntensityDesc">¿Qué tan intensa fue esta contracción? (1=Leve, 5=Fuerte)</p>
+
+            <!-- Intensity Picker -->
+            <div id="intensityPicker" class="flex justify-center space-x-2 mb-6">
+                <!-- Stars will be injected here by JS -->
+            </div>
+
+            <div class="flex justify-end space-x-3">
+                <button id="skipIntensityButton" onclick="finalizeContraction(0, tempEntryId)" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-500 transition duration-150">
+                    <span data-i18n="skipIntensity">Omitir (0/5)</span>
+                </button>
+                <button id="saveIntensityButton" onclick="finalizeContraction(selectedIntensity, tempEntryId)" disabled
+                        class="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-lg opacity-50 cursor-not-allowed transition duration-150">
+                    <span data-i18n="saveIntensity">Guardar Intensidad</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 3. Confirmation Delete Modal Structure (Hidden by default) -->
+    <div id="confirmationModal" class="fixed inset-0 bg-black bg-opacity-75 hidden z-50 items-center justify-center p-4" aria-modal="true" role="dialog">
+        <div class="bg-gray-800 p-6 rounded-xl shadow-2xl max-w-sm w-full border border-red-600">
+            <h3 class="text-xl font-bold text-white mb-4" data-i18n="confirmDeleteTitle">Confirmar Eliminación</h3>
+            <p class="text-gray-300 mb-6" data-i18n="confirmDeleteDesc">¿Está seguro de que desea eliminar esta entrada? Esta acción no se puede deshacer.</p>
+            <div class="flex justify-end space-x-3">
+                <button onclick="hideModal('confirmationModal')" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-500 transition duration-150" data-i18n="cancel">
+                    Cancelar
+                </button>
+                <button id="confirmDeleteButton" class="px-4 py-2 bg-red-600 text-white font-semibold rounded-lg hover:bg-red-700 transition duration-150" data-i18n="delete">
+                    Eliminar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // --- Localization Data ---
+        const localization = {
+            en: {
+                appTitle: 'Labor Contraction Tracker',
+                mainTitle: 'Contraction Tracker',
+                menuSettings: 'Settings',
+                historyTitle: 'History',
+                chartTitle: 'Graphic Analysis',
+                noRecords: 'No contractions recorded yet.',
+                startSession: 'Start Session',
+                endSession: 'End Session',
+                exportData: 'Export JSON',
+                langSwitch: 'Español',
+                statusReady: 'Ready to Start',
+                statusActive: 'Contraction Active',
+                statusInterval: 'Interval Active (Resting)',
+                statusSessionEnd: 'Session Ended',
+                awaitingInfo: 'Awaiting first complete contraction...',
+                startContraction: 'Start Contraction',
+                stopContraction: 'Stop Contraction',
+                startNextContraction: 'Start Next Contraction',
+                duration: 'Duration',
+                interval: 'Interval',
+                intensity: 'Intensity',
+                unrated: 'Unrated',
+                rateIntensityTitle: 'Rate Contraction Intensity',
+                rateIntensityDesc: 'How intense was this contraction? (1=Mild, 5=Strong)',
+                skipIntensity: 'Skip (0/5)',
+                saveIntensity: 'Save Intensity',
+                editIntensityTitle: 'Edit Contraction Intensity',
+                cancelEdit: 'Cancel Edit',
+                saveChanges: 'Save Changes',
+                confirmDeleteTitle: 'Confirm Deletion',
+                confirmDeleteDesc: 'Are you sure you want to delete this contraction entry? This action cannot be undone.',
+                cancel: 'Cancel',
+                delete: 'Delete',
+                chartView: 'View Chart',
+                listView: 'View History',
+                downloadChart: 'Download Chart (PNG)',
+                chartDuration: 'Duration (sec)',
+                chartInterval: 'Interval (sec)',
+                chartIntensity: 'Intensity (1-5)',
+            },
+            es: {
+                appTitle: 'Monitor de Contracciones',
+                mainTitle: 'Monitor de Contracciones',
+                menuSettings: 'Ajustes',
+                historyTitle: 'Historial',
+                chartTitle: 'Análisis Gráfico',
+                noRecords: 'Aún no hay contracciones registradas.',
+                startSession: 'Iniciar Sesión',
+                endSession: 'Finalizar Sesión',
+                exportData: 'Exportar JSON',
+                langSwitch: 'English',
+                statusReady: 'Listo para Empezar',
+                statusActive: 'Contracción Activa',
+                statusInterval: 'Intervalo Activo (Descanso)',
+                statusSessionEnd: 'Sesión Finalizada',
+                awaitingInfo: 'Esperando la primera contracción completa...',
+                startContraction: 'Iniciar Contracción',
+                stopContraction: 'Detener Contracción',
+                startNextContraction: 'Iniciar Próxima Contracción',
+                duration: 'Duración',
+                interval: 'Intervalo',
+                intensity: 'Intensidad',
+                unrated: 'Sin calificar',
+                rateIntensityTitle: 'Calificar Intensidad de la Contracción',
+                rateIntensityDesc: '¿Qué tan intensa fue esta contracción? (1=Leve, 5=Fuerte)',
+                skipIntensity: 'Omitir (0/5)',
+                saveIntensity: 'Guardar Intensidad',
+                editIntensityTitle: 'Editar Intensidad de Contracción',
+                cancelEdit: 'Cancelar Edición',
+                saveChanges: 'Guardar Cambios',
+                confirmDeleteTitle: 'Confirmar Eliminación',
+                confirmDeleteDesc: '¿Está seguro de que desea eliminar esta entrada? Esta acción no se puede deshacer.',
+                cancel: 'Cancelar',
+                delete: 'Eliminar',
+                chartView: 'Ver Gráfico',
+                listView: 'Ver Historial',
+                downloadChart: 'Descargar Gráfico (PNG)',
+                chartDuration: 'Duración (seg)',
+                chartInterval: 'Intervalo (seg)',
+                chartIntensity: 'Intensidad (1-5)',
+            }
+        };
+
+        // Global State
+        let contractions = [];
+        let isContracting = false; // true = timing contraction, false = timing interval
+        let isSessionActive = false;
+        let isViewingChart = false; // New state for chart/list toggle
+        let contractionChartInstance = null; // Chart.js instance
+        let currentTimer = null;   // setInterval ID for the display timer
+        let currentTimerStart = 0; // Timestamp when the current phase (contraction/interval) began
+        let entryToDeleteId = null;
+        let tempEntryId = null;    // ID of the contraction currently awaiting intensity rating
+        let selectedIntensity = 0; // Current intensity value selected in the modal
+        let currentLanguage = 'es'; // **DEFAULT TO SPANISH**
+
+        // DOM Elements
+        const $ = id => document.getElementById(id);
+        const displayTimer = $('displayTimer');
+        const currentStatus = $('currentStatus');
+        const toggleButton = $('toggleButton');
+        const contractionsList = $('contractionsList');
+        const emptyMessage = $('emptyMessage');
+        const lastContractionInfo = $('lastContractionInfo');
+        const sessionButton = $('sessionButton');
+        
+        // Modal Elements
+        const intensityModal = $('intensityModal');
+        const intensityPicker = $('intensityPicker');
+        const saveIntensityButton = $('saveIntensityButton');
+        const intensityModalTitle = $('intensityModalTitle');
+        const confirmationModal = $('confirmationModal');
+        const confirmDeleteButton = $('confirmDeleteButton');
+        const langButton = $('languageButton');
+        const menuModal = $('menuModal');
+        const viewToggleButton = $('viewToggleButton');
+
+
+        // Storage Keys
+        const STORAGE_KEY = 'laborContractions';
+        const LANG_KEY = 'trackerLanguage';
+        const SESSION_KEY = 'trackerSessionActive';
+        const VIEW_KEY = 'trackerView';
+
+        // --- Utility Functions ---
+
+        /**
+         * Formats milliseconds into HH:MM:SS string.
+         * @param {number} ms - Milliseconds to format.
+         * @returns {string} Formatted time string.
+         */
+        function formatTime(ms) {
+            if (ms < 0 || isNaN(ms)) return '00:00:00'; 
+            
+            const totalSeconds = Math.floor(ms / 1000);
+            const hours = String(Math.floor(totalSeconds / 3600)).padStart(2, '0');
+            const minutes = String(Math.floor((totalSeconds % 3600) / 60)).padStart(2, '0');
+            const seconds = String(totalSeconds % 60).padStart(2, '0');
+            return `${hours}:${minutes}:${seconds}`;
+        }
+
+        /**
+         * Formats a timestamp into a detailed date and time string.
+         * @param {number} timestamp - Unix timestamp in milliseconds.
+         * @returns {string} Formatted date/time string.
+         */
+        function formatDateTime(timestamp) {
+            const date = new Date(timestamp);
+            // Always use English locale for timestamps for consistency in the data/UI
+            const options = {
+                year: 'numeric', month: 'short', day: 'numeric',
+                hour: '2-digit', minute: '2-digit', second: '2-digit',
+                hour12: false
+            };
+            return date.toLocaleString('en-US', options); 
+        }
+
+        // --- Localization Functions ---
+
+        /** Updates all visible text strings based on the current language. */
+        function updateUIStrings() {
+            const strings = localization[currentLanguage];
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (strings[key]) {
+                    el.textContent = strings[key];
+                }
+            });
+
+            // Update buttons and dynamic text
+            langButton.textContent = strings.langSwitch;
+            sessionButton.textContent = isSessionActive ? strings.endSession : strings.startSession;
+            viewToggleButton.textContent = isViewingChart ? strings.listView : strings.chartView;
+            
+            // Re-render components that use localized strings internally
+            renderContractionsList();
+            updateLastContractionInfo();
+            // Re-initialize UI to update main button/status text
+            initializeUI(isContracting, true); 
+            // Re-render chart with new labels if visible
+            if (isViewingChart) renderChart(); 
+        }
+
+        /** Switches the application language. */
+        function setLanguage(lang) {
+            currentLanguage = lang;
+            localStorage.setItem(LANG_KEY, lang);
+            updateUIStrings();
+        }
+
+
+        // --- Local Storage Functions ---
+
+        /** Loads contractions data from local storage. */
+        function loadContractions() {
+            try {
+                const stored = localStorage.getItem(STORAGE_KEY);
+                if (stored) {
+                    contractions = JSON.parse(stored);
+                }
+                const storedLang = localStorage.getItem(LANG_KEY);
+                if (storedLang) {
+                    currentLanguage = storedLang;
+                }
+                const storedSession = localStorage.getItem(SESSION_KEY);
+                if (storedSession !== null) { 
+                    isSessionActive = JSON.parse(storedSession);
+                } else {
+                    isSessionActive = true; // Default to active session
+                }
+                const storedView = localStorage.getItem(VIEW_KEY);
+                if (storedView !== null) { 
+                    isViewingChart = JSON.parse(storedView);
+                }
+            } catch (error) {
+                console.error("Error loading data from localStorage:", error);
+            }
+        }
+
+        /** Saves the current contractions data to local storage. */
+        function saveContractions() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(contractions));
+            } catch (error) {
+                console.error("Error saving data to localStorage:", error);
+            }
+        }
+
+        /** Saves the session status. */
+        function saveSessionStatus() {
+            localStorage.setItem(SESSION_KEY, JSON.stringify(isSessionActive));
+        }
+
+        /** Saves the view status. */
+        function saveViewStatus() {
+            localStorage.setItem(VIEW_KEY, JSON.stringify(isViewingChart));
+        }
+
+
+        // --- UI Update & Rendering ---
+
+        /** Updates the main timer display with the elapsed time. */
+        function updateDisplay() {
+            const elapsed = Date.now() - currentTimerStart;
+            displayTimer.textContent = formatTime(elapsed);
+        }
+
+        /** Renders the full list of recorded contractions. */
+        function renderContractionsList() {
+            const strings = localization[currentLanguage];
+            contractionsList.innerHTML = ''; // Clear existing list
+
+            // Filter for only completed contractions (with duration)
+            const completedContractions = contractions.filter(entry => entry.duration != null);
+
+            if (completedContractions.length === 0) {
+                emptyMessage.classList.remove('hidden');
+                emptyMessage.textContent = strings.noRecords;
+                contractionsList.appendChild(emptyMessage);
+                return;
+            } else {
+                emptyMessage.classList.add('hidden');
+            }
+
+            // Reverse the array to show the newest entries first
+            completedContractions.slice().reverse().forEach(entry => {
+                const intensityText = entry.intensity > 0 ?
+                    `<span class="text-yellow-400 font-semibold">${entry.intensity} / 5</span>` :
+                    `<span class="text-gray-400 font-semibold">${strings.unrated}</span>`;
+
+                const listItem = document.createElement('div');
+                listItem.className = 'bg-gray-700 p-4 rounded-xl shadow-md flex justify-between items-start transition duration-150 ease-in-out hover:bg-gray-600';
+                listItem.innerHTML = `
+                    <div class="flex-grow space-y-1">
+                        <p class="text-sm font-light text-gray-400">
+                            ${formatDateTime(entry.start)}
+                        </p>
+                        <p class="text-lg font-bold text-red-400">
+                            ${strings.duration}: ${formatTime(entry.duration)}
+                        </p>
+                        <p class="text-md text-green-400">
+                            ${strings.interval}: ${formatTime(entry.interval)}
+                        </p>
+                        <p class="text-md text-white">
+                            ${strings.intensity}: ${intensityText}
+                        </p>
+                    </div>
+                    <div class="flex flex-col space-y-2 ml-4">
+                        <!-- Edit Intensity Button -->
+                        <button data-id="${entry.id}" onclick="showIntensityModal('${entry.id}', true)"
+                                class="p-2 text-indigo-400 hover:text-indigo-500 rounded-full transition duration-150" title="${strings.editIntensityTitle}">
+                            <!-- Edit Icon (Pencil) -->
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"></path>
+                            </svg>
+                        </button>
+                        <!-- Delete Button -->
+                        <button data-id="${entry.id}" onclick="showModal('confirmationModal', '${entry.id}')"
+                                class="p-2 text-red-400 hover:text-red-500 rounded-full transition duration-150" title="${strings.delete}">
+                            <!-- Trash Icon -->
+                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3"></path>
+                            </svg>
+                        </button>
+                    </div>
+                `;
+                contractionsList.appendChild(listItem);
+            });
+        }
+
+        /** Updates the status area with information about the last recorded entry. */
+        function updateLastContractionInfo() {
+            const strings = localization[currentLanguage];
+            // Find the last entry that has a recorded duration (i.e., is complete)
+            const lastCompleteEntry = contractions.findLast(entry => entry.duration != null);
+            if (lastCompleteEntry) {
+                const intensity = lastCompleteEntry.intensity > 0 ? `${lastCompleteEntry.intensity}/5` : 'N/A';
+                lastContractionInfo.innerHTML = `
+                    ${strings.duration}: <span class="text-red-300 font-semibold">${formatTime(lastCompleteEntry.duration)}</span> |
+                    ${strings.interval}: <span class="text-green-300 font-semibold">${formatTime(lastCompleteEntry.interval)}</span> |
+                    ${strings.intensity}: <span class="text-yellow-300 font-semibold">${intensity}</span>
+                `;
+            } else {
+                lastContractionInfo.textContent = strings.awaitingInfo;
+            }
+        }
+
+        /** Initializes the UI state based on current contracting status. */
+        function initializeUI(contracting, forceUpdate = false) {
+            const strings = localization[currentLanguage];
+            clearInterval(currentTimer);
+
+            if (!isSessionActive) {
+                currentStatus.textContent = strings.statusSessionEnd;
+                displayTimer.textContent = '00:00:00';
+                toggleButton.disabled = true;
+                toggleButton.classList.add('opacity-50', 'cursor-not-allowed');
+                sessionButton.textContent = strings.startSession;
+                sessionButton.classList.replace('bg-red-600', 'bg-indigo-600');
+                return;
+            }
+            
+            sessionButton.textContent = strings.endSession;
+            sessionButton.classList.replace('bg-indigo-600', 'bg-red-600');
+            toggleButton.disabled = false;
+            toggleButton.classList.remove('opacity-50', 'cursor-not-allowed');
+
+            if (contracting) {
+                // Currently timing a contraction
+                currentStatus.textContent = strings.statusActive;
+                displayTimer.classList.remove('text-green-400');
+                displayTimer.classList.add('text-red-400');
+                toggleButton.textContent = strings.stopContraction;
+                toggleButton.classList.remove('start-color');
+                toggleButton.classList.add('stop-color');
+            } else {
+                // Currently timing an interval
+                currentStatus.textContent = strings.statusInterval;
+                displayTimer.classList.remove('text-red-400');
+                displayTimer.classList.add('text-green-400');
+                toggleButton.textContent = strings.startNextContraction;
+                toggleButton.classList.remove('stop-color');
+                toggleButton.classList.add('start-color');
+            }
+
+            if (!forceUpdate) {
+                // Start timer from the current phase start
+                currentTimerStart = Date.now();
+                currentTimer = setInterval(updateDisplay, 100);
+                updateDisplay(); // Immediate update
+            }
+        }
+
+        // --- Session Control ---
+
+        /** Toggles the overall tracking session on or off. */
+        function toggleSession() {
+            isSessionActive = !isSessionActive;
+            saveSessionStatus();
+
+            if (!isSessionActive) {
+                isContracting = false;
+                clearInterval(currentTimer);
+            } else {
+                // If starting, check the last state to resume timing
+                const lastEntry = contractions.findLast(entry => !entry.end);
+                const lastCompleteEntry = contractions.findLast(entry => entry.end);
+
+                if (lastEntry) {
+                    isContracting = true;
+                    currentTimerStart = lastEntry.start;
+                } else if (lastCompleteEntry) {
+                    isContracting = false;
+                    currentTimerStart = lastCompleteEntry.end;
+                } else {
+                    // Start from a clean interval state if no history exists
+                    isContracting = false;
+                    currentTimerStart = Date.now();
+                }
+            }
+
+            // Must call initializeUI to update buttons and timer state
+            initializeUI(isContracting);
+            // Must call updateUIStrings to update the session button text (Start/End Session)
+            updateUIStrings(); 
+        }
+
+        // --- Data Export ---
+
+        /** Exports the contraction history to a JSON file. */
+        function exportData() {
+            const date = new Date().toISOString().slice(0, 10);
+            const filename = `contraction_data_${date}.json`;
+            
+            // Format data for easier readability in export (optional)
+            const exportableData = contractions.map(entry => ({
+                startTime: formatDateTime(entry.start),
+                duration_ms: entry.duration,
+                duration_formatted: entry.duration ? formatTime(entry.duration) : 'N/A',
+                interval_ms: entry.interval,
+                interval_formatted: formatTime(entry.interval),
+                intensity: entry.intensity,
+                raw_data: { start: entry.start, end: entry.end, id: entry.id }
+            }));
+
+            const json = JSON.stringify(exportableData, null, 2);
+            const blob = new Blob([json], { type: 'application/json' });
+            
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+        }
+
+        // --- View Toggle & Chart Logic ---
+
+        /** Toggles between the list view and the chart view. */
+        function toggleView() {
+            isViewingChart = !isViewingChart;
+            saveViewStatus();
+            updateMainView();
+        }
+        
+        /** Shows/hides the correct main content area (List or Chart). */
+        function updateMainView() {
+            // Hide/show containers
+            $('listView').classList.toggle('hidden', isViewingChart);
+            $('chartView').classList.toggle('hidden', !isViewingChart);
+
+            // Update menu button text
+            const strings = localization[currentLanguage];
+            viewToggleButton.textContent = isViewingChart ? strings.listView : strings.chartView;
+            viewToggleButton.classList.toggle('bg-green-600', !isViewingChart);
+            viewToggleButton.classList.toggle('bg-gray-600', isViewingChart);
+            
+            // Render chart if visibility switched to chart
+            if (isViewingChart) {
+                renderChart();
+            }
+        }
+
+        /** Renders or updates the Chart.js graph. */
+        function renderChart() {
+            const completedContractions = contractions.filter(entry => entry.duration != null);
+            const strings = localization[currentLanguage];
+            
+            if (completedContractions.length === 0) {
+                // If no data, show a message instead of an empty chart (optional, Chart.js handles this okay too)
+                if(contractionChartInstance) {
+                    contractionChartInstance.destroy();
+                    contractionChartInstance = null;
+                }
+                const chartCanvas = $('contractionChart');
+                const ctx = chartCanvas.getContext('2d');
+                ctx.clearRect(0, 0, chartCanvas.width, chartCanvas.height);
+                chartCanvas.style.display = 'none';
+                $('downloadChartButton').classList.add('hidden');
+                
+                // You could render a message here if needed.
+                return;
+            }
+
+            const labels = completedContractions.map((_, index) => index + 1); // Contraction number
+            const durationData = completedContractions.map(entry => (entry.duration / 1000).toFixed(1)); // Duration in seconds
+            const intervalData = completedContractions.map(entry => (entry.interval / 1000).toFixed(1)); // Interval in seconds
+            const intensityData = completedContractions.map(entry => entry.intensity); 
+
+            const ctx = $('contractionChart').getContext('2d');
+            $('contractionChart').style.display = 'block';
+            $('downloadChartButton').classList.remove('hidden');
+
+            if (contractionChartInstance) {
+                // Destroy old instance if it exists to prevent overlap
+                contractionChartInstance.destroy();
+            }
+
+            contractionChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels.map(l => `C ${l}`), // Label as 'C 1', 'C 2', etc.
+                    datasets: [
+                        {
+                            label: strings.chartDuration,
+                            data: durationData,
+                            borderColor: '#ef4444', // Red for Duration
+                            backgroundColor: 'rgba(239, 68, 68, 0.2)',
+                            fill: false,
+                            yAxisID: 'y1',
+                            tension: 0.1,
+                        },
+                        {
+                            label: strings.chartInterval,
+                            data: intervalData,
+                            borderColor: '#10b981', // Green for Interval
+                            backgroundColor: 'rgba(16, 185, 129, 0.2)',
+                            fill: false,
+                            yAxisID: 'y1',
+                            tension: 0.1,
+                        },
+                         {
+                            label: strings.chartIntensity,
+                            data: intensityData,
+                            borderColor: '#f59e0b', // Yellow for Intensity
+                            backgroundColor: 'rgba(245, 158, 11, 0.5)',
+                            type: 'bar', // Intensity as bars
+                            yAxisID: 'y2',
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: { labels: { color: '#e5e7eb' } },
+                        title: { display: false }
+                    },
+                    scales: {
+                        x: {
+                            title: { display: true, text: 'Contraction #', color: '#9ca3af' },
+                            ticks: { color: '#9ca3af' },
+                            grid: { color: '#1f2937' }
+                        },
+                        y1: {
+                            type: 'linear',
+                            position: 'left',
+                            title: { display: true, text: strings.chartDuration + ' / ' + strings.chartInterval, color: '#9ca3af' },
+                            ticks: { color: '#ef4444' },
+                            grid: { color: '#1f2937' }
+                        },
+                         y2: {
+                            type: 'linear',
+                            position: 'right',
+                            title: { display: true, text: strings.chartIntensity, color: '#f59e0b' },
+                            min: 0,
+                            max: 5,
+                            ticks: {
+                                color: '#f59e0b',
+                                stepSize: 1
+                            },
+                            grid: { drawOnChartArea: false } // Only draw for y1
+                        }
+                    }
+                }
+            });
+        }
+
+        /** Downloads the chart as a PNG image. */
+        function downloadChart() {
+            if (contractionChartInstance) {
+                const url = contractionChartInstance.toBase64Image('image/png');
+                const a = document.createElement('a');
+                const date = new Date().toISOString().slice(0, 10);
+                a.href = url;
+                a.download = `contraction_chart_${date}.png`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+            }
+        }
+
+
+        // --- Modal Logic ---
+
+        /** Shows the modal specified by ID. */
+        function showModal(id, entryId) {
+            if (id === 'confirmationModal') {
+                entryToDeleteId = entryId;
+            }
+            $(id).classList.remove('hidden');
+            $(id).classList.add('flex');
+        }
+
+        /** Hides the modal specified by ID. */
+        function hideModal(id) {
+            $(id).classList.add('hidden');
+            $(id).classList.remove('flex');
+            entryToDeleteId = null;
+        }
+
+        /** Sets up listeners to close modals when clicking outside the content area. */
+        function setupModalClosers() {
+            ['menuModal', 'intensityModal', 'confirmationModal'].forEach(id => {
+                const modal = $(id);
+                if (modal) {
+                    modal.addEventListener('click', (event) => {
+                        // Check if the click occurred directly on the modal backdrop
+                        if (event.target === modal) {
+                            hideModal(id);
+                        }
+                    });
+                }
+            });
+        }
+
+
+        /** Sets the visual state and value for the intensity picker. */
+        function updateIntensityPicker(currentRating) {
+            intensityPicker.innerHTML = '';
+            selectedIntensity = currentRating;
+            saveIntensityButton.disabled = currentRating === 0;
+            saveIntensityButton.classList.toggle('opacity-50', currentRating === 0);
+            saveIntensityButton.classList.toggle('cursor-not-allowed', currentRating === 0);
+            
+            // Update button text for editing/saving based on context
+            const strings = localization[currentLanguage];
+            const isEditing = intensityModalTitle.getAttribute('data-i18n') === 'editIntensityTitle';
+            
+            $('skipIntensityButton').textContent = isEditing ? strings.cancelEdit : strings.skipIntensity;
+            $('saveIntensityButton').textContent = isEditing ? strings.saveChanges : strings.saveIntensity;
+
+
+            for (let i = 1; i <= 5; i++) {
+                const star = document.createElement('span');
+                star.innerHTML = '&#9733;'; // Star character
+                star.className = 'intensity-star text-3xl ' + (i <= currentRating ? 'text-yellow-400' : 'text-gray-600');
+                star.dataset.rating = i;
+                star.onclick = () => updateIntensityPicker(i);
+                
+                // Add hover effects for better UX
+                star.onmouseover = () => {
+                    document.querySelectorAll('.intensity-star').forEach(s => {
+                        const rating = parseInt(s.dataset.rating);
+                        s.classList.toggle('text-yellow-300', rating <= i);
+                        s.classList.toggle('text-gray-600', rating > i);
+                    });
+                };
+                star.onmouseout = () => {
+                    document.querySelectorAll('.intensity-star').forEach(s => {
+                        const rating = parseInt(s.dataset.rating);
+                        s.classList.toggle('text-yellow-400', rating <= selectedIntensity);
+                        s.classList.toggle('text-gray-600', rating > selectedIntensity);
+                        s.classList.remove('text-yellow-300'); // Remove hover color
+                    });
+                };
+                intensityPicker.appendChild(star);
+            }
+        }
+
+        /** Shows the intensity modal for rating or editing. */
+        function showIntensityModal(entryId, isEditing = false) {
+            const strings = localization[currentLanguage];
+            tempEntryId = entryId;
+            let initialRating = 0;
+
+            if (isEditing) {
+                // Find the existing entry for editing
+                const entry = contractions.find(e => e.id === entryId);
+                if (entry) {
+                    initialRating = entry.intensity || 0;
+                }
+                intensityModalTitle.textContent = strings.editIntensityTitle;
+                intensityModalTitle.setAttribute('data-i18n', 'editIntensityTitle');
+            } else {
+                // New contraction rating flow
+                intensityModalTitle.textContent = strings.rateIntensityTitle;
+                intensityModalTitle.setAttribute('data-i18n', 'rateIntensityTitle');
+                initialRating = 0;
+                // Temporarily disable the main button while modal is open
+                toggleButton.disabled = true;
+            }
+
+            updateIntensityPicker(initialRating);
+            showModal('intensityModal');
+        }
+
+        /** Toggles between timing a contraction and showing intensity modal. */
+        function toggleContraction() {
+            if (!isSessionActive) return;
+
+            const now = Date.now();
+
+            if (isContracting) {
+                // 1. STOPPING Contraction: Pause the timer and open the intensity modal.
+                const currentEntry = contractions.find(e => !e.end);
+
+                if (currentEntry) {
+                    currentEntry.end = now;
+                    currentEntry.duration = now - currentEntry.start;
+
+                    // Stop the timer display and save the entry ID for intensity modal
+                    clearInterval(currentTimer);
+                    tempEntryId = currentEntry.id;
+
+                    // Show the intensity modal
+                    showIntensityModal(tempEntryId, false);
+                }
+
+            } else {
+                // 2. STARTING Contraction
+                const previousCompleteEntry = contractions.findLast(entry => entry.end);
+
+                let intervalMs = 0;
+                if (previousCompleteEntry) {
+                    // Interval is time from previous end to current start
+                    intervalMs = now - previousCompleteEntry.end;
+                }
+
+                // Create new entry
+                const newEntry = {
+                    id: crypto.randomUUID(), // Unique ID for deletion
+                    start: now,
+                    end: null, // Still active
+                    duration: null,
+                    interval: intervalMs,
+                    intensity: 0 // Default intensity
+                };
+                contractions.push(newEntry);
+
+                // Switch to contraction mode and start timer
+                isContracting = true;
+                initializeUI(true);
+                saveContractions();
+            }
+        }
+
+        /** Finalizes the contraction entry by setting intensity and starting the interval timer. */
+        function finalizeContraction(intensity, entryId) {
+            const entry = contractions.find(e => e.id === entryId);
+
+            if (!entry) {
+                console.error("Attempted to finalize unknown entry:", entryId);
+                hideModal('intensityModal');
+                return;
+            }
+
+            // Update Intensity
+            entry.intensity = intensity;
+
+            // Check if this was a new contraction being finalized (i.e., not an edit)
+            const wasContractingBeforeModal = isContracting === true;
+
+            if (wasContractingBeforeModal && entry.end) {
+                // This means we are closing the rating process for a NEW contraction
+                isContracting = false;
+                // Start the interval timer from the end of the contraction
+                currentTimerStart = entry.end;
+                initializeUI(false);
+            }
+
+            // Clean up and refresh
+            tempEntryId = null;
+            hideModal('intensityModal');
+            saveContractions();
+            renderContractionsList();
+            updateLastContractionInfo();
+            // Only re-enable the toggle button if we were finishing a contraction
+            if (wasContractingBeforeModal) {
+                 toggleButton.disabled = false;
+            }
+            // If the chart is visible, update it
+            if (isViewingChart) renderChart();
+        }
+
+        /** * Deletes the confirmed contraction entry and correctly recalculates intervals, 
+         * robustly handling the deletion of the first entry.
+         */
+        function deleteContractionEntry() {
+            if (entryToDeleteId) {
+                // 1. Filter out the entry to be deleted
+                contractions = contractions.filter(entry => entry.id !== entryToDeleteId);
+
+                let previousEnd = 0; // Tracks the end time of the most recently completed contraction (0 for the first entry)
+
+                // 2. Iterate through the remaining array to recalculate intervals
+                for (let i = 0; i < contractions.length; i++) {
+                    const currentEntry = contractions[i];
+
+                    if (currentEntry.end) {
+                        // This entry is completed.
+                        
+                        if (previousEnd === 0) {
+                            // This is the new FIRST completed entry in the remaining timeline.
+                            currentEntry.interval = 0;
+                        } else {
+                            // Calculate the interval from the actual previous end time.
+                            currentEntry.interval = currentEntry.start - previousEnd;
+                        }
+
+                        // Update the previousEnd to the end of the current completed entry for the next iteration.
+                        previousEnd = currentEntry.end;
+
+                    } else {
+                        // If it's the currently active (un-ended) entry, recalculate its interval based on the new previousEnd
+                        currentEntry.interval = currentEntry.start - previousEnd;
+                    }
+                }
+
+                saveContractions();
+                renderContractionsList();
+                updateLastContractionInfo();
+                // If the chart is visible, update it
+                if (isViewingChart) renderChart();
+            }
+            hideModal('confirmationModal');
+        }
+
+        // --- Initialization ---
+
+        window.onload = () => {
+            loadContractions();
+
+            // Set up modal closing listeners
+            setupModalClosers();
+
+            // Set up event listener for the modal confirm button
+            confirmDeleteButton.addEventListener('click', deleteContractionEntry);
+            
+            // Initialize the session state (Auto-Start Logic)
+            if (isSessionActive) {
+                const lastEntry = contractions.findLast(entry => !entry.end);
+                const lastCompleteEntry = contractions.findLast(entry => entry.end);
+
+                if (lastEntry) {
+                    isContracting = true;
+                    currentTimerStart = lastEntry.start;
+                } else if (lastCompleteEntry) {
+                    isContracting = false;
+                    currentTimerStart = lastCompleteEntry.end;
+                } else {
+                    isContracting = false;
+                    currentTimerStart = Date.now();
+                }
+            } else {
+                isContracting = false;
+            }
+            
+            // Apply language and initial UI state
+            updateUIStrings(); 
+            initializeUI(isContracting); 
+            renderContractionsList();
+            updateLastContractionInfo();
+            updateMainView(); // Show list or chart based on stored preference
+        };
+
+    </script>
+</body>
+</html>
+
